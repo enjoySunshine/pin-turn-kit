@@ -18,7 +18,7 @@ const { ensureString } = require('@jscad/io-utils')
 
 const version = require('../package.json').version
 
-const { cagLengthX, cagLengthY, svgColorForTarget } = require('./helpers')
+const { svg2cag, cagLengthX, cagLengthY, svgColorForTarget } = require('./helpers')
 const { svgSvg, svgRect, svgCircle, svgGroup, svgLine, svgPath, svgEllipse, svgPolygon, svgPolyline, svgUse } = require('./svgElementHelpers')
 const shapesMapGeometry = require('./shapesMapGeometry')
 const shapesMapJscad = require('./shapesMapJscad')
@@ -205,8 +205,20 @@ const objectify = (options, group) => {
           }
         }
         if (rotateAttribute !== null) {
-          const z = 0 - rotateAttribute.rotate * 0.017453292519943295 // radians
-          shape = transforms.rotateZ(z, shape)
+          const rotateArgs = rotateAttribute.rotate // [angle] or [angle, cx, cy]
+          const angle = Number(rotateArgs[0])
+          const z = 0 - angle * 0.017453292519943295 // radians
+          if (rotateArgs.length === 3) {
+            // SVG rotate(angle cx cy) turns the sheet about the pin (cx, cy),
+            // expressed in SVG user units; convert the pin to CAG coordinates
+            // with the same scaling and y-axis reflection as the shapes.
+            const [pinX, pinY] = svg2cag([Number(rotateArgs[1]), Number(rotateArgs[2])], svgUnitsPmm)
+            shape = transforms.translate([-pinX, -pinY, 0], shape)
+            shape = transforms.rotateZ(z, shape)
+            shape = transforms.translate([pinX, pinY, 0], shape)
+          } else {
+            shape = transforms.rotateZ(z, shape)
+          }
         }
         if (translateAttribute !== null) {
           const x = cagLengthX(translateAttribute.translate[0], svgUnitsPmm, svgUnitsX)
@@ -300,8 +312,19 @@ const codify = (options, group) => {
         }
       }
       if (rotateAttribute !== null) {
-        const z = 0 - rotateAttribute.rotate * 0.017453292519943295 // radians
-        code += `${indent}${on} = transforms.rotateZ(${z}, ${on})\n`
+        const rotateArgs = rotateAttribute.rotate // [angle] or [angle, cx, cy]
+        const angle = Number(rotateArgs[0])
+        const z = 0 - angle * 0.017453292519943295 // radians
+        if (rotateArgs.length === 3) {
+          // rotate(angle cx cy): rotate about the pin, converted from SVG
+          // user units to CAG coordinates at code generation time.
+          const [pinX, pinY] = svg2cag([Number(rotateArgs[1]), Number(rotateArgs[2])], svgUnitsPmm)
+          code += `${indent}${on} = transforms.translate([${-pinX}, ${-pinY}, 0], ${on})\n`
+          code += `${indent}${on} = transforms.rotateZ(${z}, ${on})\n`
+          code += `${indent}${on} = transforms.translate([${pinX}, ${pinY}, 0], ${on})\n`
+        } else {
+          code += `${indent}${on} = transforms.rotateZ(${z}, ${on})\n`
+        }
       }
       if (translateAttribute !== null) {
         const x = cagLengthX(translateAttribute.translate[0], svgUnitsPmm, svgUnitsX)

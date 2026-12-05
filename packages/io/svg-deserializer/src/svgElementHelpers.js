@@ -63,7 +63,9 @@ const svgTransforms = (cag, element) => {
       // which are applied in the order provided
       const n = t.slice(0, t.indexOf('('))
       let a = t.slice(t.indexOf('(') + 1, t.indexOf(')')).trim()
-      if (a.indexOf(',') > 0) { a = a.split(',') } else { a = a.split(' ') }
+      // SVG transform arguments are separated by commas and/or whitespace
+      // (including repeated spaces), so tokenize on any combination of them.
+      a = a.split(/[\s,]+/).filter((arg) => arg.length > 0)
       let o
       switch (n) {
         case 'translate':
@@ -77,7 +79,9 @@ const svgTransforms = (cag, element) => {
           cag.transforms.push(o)
           break
         case 'rotate':
-          o = { rotate: a }
+          // rotate(angle) or rotate(angle, cx, cy); all arguments are numbers,
+          // with the optional pin (cx, cy) given in SVG user units.
+          o = { rotate: a.map((arg) => parseFloat(arg)) }
           cag.transforms.push(o)
           break
         default:
